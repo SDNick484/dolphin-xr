@@ -14,16 +14,17 @@ yet.
 
 ## Status
 
-Early. Written and unit tested on a ThinkPad (Gentoo, Xorg, MATE). Nothing below the first row
-has been tried with Dolphin or seen on glasses yet.
+Early. Written and unit tested on a ThinkPad (Gentoo, Xorg, MATE); first seen on glasses from a
+Steam Deck.
 
 | | State |
 |---|---|
 | Output detection, SBS switch checks, Dolphin command line | unit tested |
-| Stereo picture on VITURE Pro XR | untested |
+| Stereo picture on VITURE Pro XR | confirmed 2026-12-24 with Luigi's Mansion (Steam Deck, Dolphin 2609 Flatpak) |
 | Moving the full screen game to the glasses (X11) | untested with Dolphin; the same code is confirmed with Azahar |
 | XREAL | untested; nothing in the launcher is VITURE specific |
-| Steam Deck, Game Mode and Desktop Mode | untested; see below |
+| Steam Deck, Game Mode | confirmed 2026-12-24 (SteamOS 3.9.10); see below |
+| Steam Deck, Desktop Mode | untested |
 
 ## Requirements
 
@@ -36,6 +37,15 @@ has been tried with Dolphin or seen on glasses yet.
   button before you start.
 - For window placement: an X11 session with `xrandr` and `libX11`.
 - Your own game files. None are included.
+
+## Install
+
+```
+curl -fsSL https://raw.githubusercontent.com/SDNick484/dolphin-xr/main/install.sh | sh
+```
+
+That puts the one script in `~/.local/bin` and touches nothing else. Run it again to update. Or
+copy `dolphin-xr` from this repository to anywhere you like.
 
 ## Use
 
@@ -54,6 +64,7 @@ has been tried with Dolphin or seen on glasses yet.
 | `--aspect auto\|16:9\|4:3` | Picture shape in each eye. Default `auto`. |
 | `--output NAME` | Use this `xrandr` output, whatever its size. Default: the 3840x1080 one. |
 | `--sbs-switch auto\|off` | Ask XRLinuxDriver to switch the glasses to SBS when needed. Default `auto`. |
+| `--steam-shortcut` | Do not start the game: add it to Steam as a non-Steam game that starts it with the options given. Put the game last on the command line. |
 | `--no-place` | Do not look for an output or move the window. Automatic under gamescope and Wayland. |
 | `--dolphin PATH` | The Dolphin binary or AppImage. Default: `$DOLPHIN`, then `dolphin-emu` on `PATH`, then the Flatpak. |
 
@@ -71,21 +82,46 @@ has been tried with Dolphin or seen on glasses yet.
 
 ## What it changes
 
-Nothing on disk. The stereo settings are passed on Dolphin's command line (`-C`), which Dolphin
-never saves. A per-game setting file of your own for a game still wins over them; in
-particular, do not set that game's aspect ratio to "Stretch", which halves the height of each eye.
+The stereo settings change nothing on disk. They are passed on Dolphin's command line (`-C`),
+which Dolphin never saves. A per-game setting file of your own for a game still wins over them;
+in particular, do not set that game's aspect ratio to "Stretch", which halves the height of each
+eye.
+
+One thing is changed for good, and only when the launcher is started from Steam: the controller
+bindings. Dolphin finds a controller by its exact name, and the name of Steam's gamepad has
+changed between versions, so a setup made for the old name (EmuDeck binds "Steam Deck
+Controller") is left with no controller at all. The launcher rebinds those pads in
+`GCPadNew.ini` and `WiimoteNew.ini` to the name Steam reports now. The button mappings are not
+touched, and the first time it changes a file it keeps a copy beside it, ending in
+`.before-dolphin-xr`.
 
 If the launcher switched the glasses to SBS, it switches them back to 1080p at exit.
 
 ## Steam Deck
 
-Not tested yet. What is expected:
+Tried on 2026-12-24 on a Steam Deck OLED with SteamOS 3.9.10, Dolphin 2609 from Flathub (as set
+up by EmuDeck), and a VITURE Pro XR.
 
-- Game Mode: gamescope owns the display, so the launcher does not move the window. The glasses
-  must be the display in use, in SBS mode, and the game's resolution in Steam must be 3840x1080
-  ("Native"). Whether gamescope then passes the frame to the glasses unscaled is the open question.
-- Desktop Mode is a Wayland session, where the launcher does not move the window either.
-- With the Flatpak, the game file must be somewhere Dolphin's sandbox can read.
+Set up, in Desktop Mode or over SSH:
+
+1. Have Dolphin. EmuDeck installs the Flatpak; so does Discover.
+2. Install `dolphin-xr` with the line under [Install](#install).
+3. `~/.local/bin/dolphin-xr --steam-shortcut path/to/game.rvz` for each game. The shortcut
+   appears in your library under Non-Steam, named after the game with "(3D)" added.
+
+**Game Mode** works. With the glasses in SBS, gamescope gives the game a 3840x1080 window and
+each eye gets a full picture. Luigi's Mansion ran with correct 3D at the default `--resolution 2`,
+and the Deck's controls worked once the bindings were fixed as described above. The launcher
+notices gamescope and does not look for an output or move the window.
+
+- Have the glasses in SBS when you start the game. The Steam interface is drawn across the whole
+  3840x1080 frame while they are, so find the game with the glasses in 1080p, switch them to SBS,
+  then press A to start it.
+- EmuDeck's own settings stay in force where the launcher sets nothing, such as its widescreen
+  hack.
+
+**Desktop Mode** is a Wayland session and has not been tried. Dolphin runs as an X11 program
+there; the launcher does not move the window.
 
 ## Tests
 
