@@ -95,7 +95,9 @@ Controller") is left with no controller at all. The launcher rebinds those pads 
 touched, and the first time it changes a file it keeps a copy beside it, ending in
 `.before-dolphin-xr`.
 
-If the launcher switched the glasses to SBS, it switches them back to 1080p at exit.
+If the launcher switched the glasses to SBS, it switches them back to 1080p at exit. If it is
+stopped from outside, as Steam does when you quit a game from its menu, it stops Dolphin and does
+the same.
 
 ## Steam Deck
 
