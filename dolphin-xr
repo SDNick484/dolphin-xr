@@ -26,6 +26,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -553,6 +554,27 @@ def shortcut_options(argv):
 # --------------------------------------------------------------------- main
 
 
+class Stopped(Exception):
+    """Raised in the main thread when something outside asks the launcher to stop."""
+
+
+def on_stop_signal(signum, frame):
+    raise Stopped()
+
+
+def stop_emulator(proc, is_flatpak):
+    """Stops Dolphin and returns its exit code."""
+    if is_flatpak:  # stopping "flatpak run" leaves the app inside running
+        subprocess.run(["flatpak", "kill", DOLPHIN_FLATPAK], capture_output=True)
+    else:
+        proc.terminate()
+    try:
+        return proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        return proc.wait()
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="dolphin-xr",
@@ -661,7 +683,12 @@ def main(argv=None):
     overrides = stereo_overrides(args.depth, args.convergence, args.swap, args.resolution,
                                  args.aspect)
     stop = threading.Event()
+    proc = None
     rc = 1
+    # Steam stops a game by signalling this process: without these, the glasses would be
+    # left in SBS and the emulator could be left running.
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, on_stop_signal)
     try:
         proc = subprocess.Popen(build_command(cmd, args.game, overrides))
         if out is not None:
@@ -673,11 +700,12 @@ def main(argv=None):
                 ).start()
             except OSError as e:
                 note(f"cannot move the window for you ({e}); drag it to the glasses")
-        try:
-            rc = proc.wait()
-        except KeyboardInterrupt:
-            proc.terminate()
-            rc = proc.wait()
+        rc = proc.wait()
+    except (KeyboardInterrupt, Stopped):
+        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            signal.signal(sig, signal.SIG_IGN)  # finish the clean-up below undisturbed
+        if proc:
+            rc = stop_emulator(proc, is_flatpak)
     finally:
         stop.set()
         if switched:

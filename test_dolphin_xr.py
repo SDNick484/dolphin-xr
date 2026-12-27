@@ -3,6 +3,9 @@
 import importlib.machinery
 import importlib.util
 import os
+import signal
+import subprocess
+import time
 
 _path = os.path.join(os.path.dirname(__file__), "dolphin-xr")
 _loader = importlib.machinery.SourceFileLoader("dolphin_xr", _path)
@@ -160,3 +163,33 @@ def test_fix_steam_pads_keeps_a_copy(tmp_path):
     dx.fix_steam_pads(str(tmp_path), {"SteamVirtualGamepadInfo": str(info)})
     assert "SDL/0/#SettingsController_SteamController" in pad.read_text()
     assert (tmp_path / "GCPadNew.ini.before-dolphin-xr").read_text() == PADS
+
+
+def test_being_stopped_by_steam_stops_the_emulator_and_switches_the_glasses_back(tmp_path):
+    pidfile = tmp_path / "pid"
+    exe = tmp_path / "dolphin"
+    # Only the start with the game writes the file: the launcher may ask for the version first.
+    exe.write_text(f"#!/bin/sh\ncase \"$*\" in *game.rvz*) ;; *) exit 0 ;; esac\n"
+                   f"echo $$ > {pidfile}\nexec sleep 60\n")
+    exe.chmod(0o755)
+    game = tmp_path / "game.rvz"
+    game.write_text("")
+    driver = tmp_path / "driver"
+    driver.mkdir()
+    (driver / "xr_driver_state").write_text(
+        f"heartbeat={int(time.time())}\nsbs_mode_supported=true\nsbs_mode_enabled=false\n")
+    env = {k: v for k, v in os.environ.items() if k != "SteamVirtualGamepadInfo"}
+    env.update(HOME=str(tmp_path), XDG_CONFIG_HOME=str(tmp_path / "config"),
+               XDG_CACHE_HOME=str(tmp_path / "cache"), XRD_XRDRIVER_DIR=str(driver))
+    p = subprocess.Popen([_path, "--no-place", "--dolphin", str(exe), str(game)],
+                         env=env, stderr=subprocess.PIPE, text=True)
+    for _ in range(200):
+        if pidfile.exists() and pidfile.read_text().strip():
+            break
+        time.sleep(0.05)
+    child = int(pidfile.read_text())
+    assert (driver / "xr_driver_control").read_text() == "sbs_mode=enable\n"
+    p.send_signal(signal.SIGTERM)
+    _, err = p.communicate(timeout=30)
+    assert (driver / "xr_driver_control").read_text() == "sbs_mode=disable\n", err
+    assert not os.path.exists(f"/proc/{child}")
